@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vanilusso Manager</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#0f172a;color:white;margin:0}
+.sidebar{width:220px;height:100vh;background:#020617;position:fixed;padding:20px}
+.sidebar h2{color:#f43f5e}
+.sidebar a{display:block;color:#cbd5f5;text-decoration:none;margin:15px 0}
+.sidebar a:hover{color:white}
+.main{margin-left:240px;padding:30px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px}
+.card{background:#1e293b;padding:20px;border-radius:10px}
+.card h3{margin:0 0 10px}
+section{margin-top:60px}
+table{width:100%;border-collapse:collapse;margin-top:20px}
+th,td{padding:12px;border-bottom:1px solid #334155;text-align:left}
+th{color:#94a3b8}
+input,select,button{padding:10px;border-radius:6px;border:none;margin:5px}
+input,select{background:#1e293b;color:white}
+button{background:#f43f5e;color:white;cursor:pointer}
+button:hover{opacity:0.9}
+.form-box{background:#1e293b;padding:20px;border-radius:10px;margin-top:30px}
+canvas{background:#1e293b;border-radius:10px;margin-top:30px;padding:10px}
+.machine-card{background:#1e293b;padding:15px;margin:10px;border-radius:10px;cursor:pointer;display:inline-block;width:200px;text-align:center;position:relative}
+.machine-card img{max-width:100%;border-radius:8px}
+.machine-card h4{margin:10px 0}
+.machine-history{display:none;background:#1e293b;padding:10px;border-radius:10px;margin-top:10px;text-align:left}
+.machine-delete-btn{position:absolute;top:5px;right:5px;background:#64748b;color:white;padding:5px 8px;border:none;border-radius:6px;cursor:pointer}
+.machine-delete-btn:hover{opacity:0.8}
+input.stock-edit{width:60px;background:#334155;color:white;border-radius:6px;padding:5px;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+<h2>Vanilusso</h2>
+<a href="#dashboard">Dashboard</a>
+<a href="#clients">Clients</a>
+<a href="#stock">Stock</a>
+<a href="#machines">Machines</a>
+<a href="#stats">Statistiques</a>
+</div>
+
+<div class="main">
+<section id="dashboard">
+<h1>Tableau de bord</h1>
+<div class="cards">
+<div class="card"><h3>Chiffre du mois</h3><p id="totalCA">0 €</p></div>
+<div class="card"><h3>Clients actifs</h3><p id="clientCount">0</p></div>
+<div class="card"><h3>Dernière vente</h3><p id="lastPurchase">-</p></div>
+<div class="card"><h3>Meilleur client</h3><p id="bestClient">-</p></div>
+</div>
+</section>
+
+<section id="clients">
+<div class="form-box">
+<h2>Gestion client</h2>
+<select id="clientSelect"></select>
+<input id="newClientName" placeholder="Nouveau client (optionnel)">
+<select id="actionType">
+<option value="ca">Ajouter chiffre du mois</option>
+<option value="achat">Ajouter dernière vente</option>
+</select>
+<input id="amount" placeholder="Montant (€)">
+<button onclick="saveAction()">Valider</button>
+<button onclick="exportCSV()">Exporter Excel</button>
+</div>
+<h2>Clients</h2>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>CA mensuel</th>
+<th>Dernière vente</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="clientTable"></tbody>
+</table>
+</section>
+
+<section id="stock">
+<h2>Gestion du stock</h2>
+<div class="form-box">
+<input id="productName" placeholder="Produit">
+<input id="productQty" placeholder="Stock actuel">
+<input id="productMin" placeholder="Stock minimum">
+<button onclick="addProduct()">Ajouter produit</button>
+</div>
+<table>
+<thead>
+<tr>
+<th>Produit</th>
+<th>Stock</th>
+<th>Minimum</th>
+<th>A acheter</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="stockTable"></tbody>
+</table>
+</section>
+
+<section id="machines">
+<h2>Gestion des machines</h2>
+<div class="form-box">
+<input id="machineName" placeholder="Nom machine / lieu">
+<input id="machineImage" placeholder="URL de l'image">
+<input id="machineRepair" placeholder="Réparation effectuée">
+<input id="machineFault" placeholder="Dernière panne">
+<button onclick="addMachine()">Enregistrer</button>
+</div>
+<div id="machineCards"></div>
+</section>
+
+<section id="stats">
+<h2>Statistiques</h2>
+<canvas id="chart" height="120"></canvas>
+</section>
+</div>
+
+<script>
+let clients = JSON.parse(localStorage.getItem('clients')) || [];
+let stock = JSON.parse(localStorage.getItem('stock')) || [];
+let machines = JSON.parse(localStorage.getItem('machines')) || [];
+
+function save(){
+localStorage.setItem('clients',JSON.stringify(clients));
+localStorage.setItem('stock',JSON.stringify(stock));
+localStorage.setItem('machines',JSON.stringify(machines));
+}
+
+function updateClientSelect(){
+let select=document.getElementById('clientSelect');
+select.innerHTML='<option value="">Choisir client</option>';
+clients.forEach((c,i)=>{
+let option=document.createElement('option');
+option.value=i;
+option.textContent=c.name;
+select.appendChild(option);
+});
+}
+
+function render(){
+let table=document.getElementById('clientTable'); table.innerHTML='';
+let total=0; let bestClient=''; let bestValue=0; let lastPurchase='-';
+clients.forEach((c,i)=>{
+let tr=document.createElement('tr');
+tr.innerHTML=`<td>${c.name}</td><td>${c.ca || 0} €</td><td>${c.last || 0} €</td><td><button onclick="deleteClient(${i})">Supprimer</button></td>`;
+table.appendChild(tr);
+total+=Number(c.ca || 0);
+if(Number(c.ca || 0)>bestValue){bestValue=c.ca;bestClient=c.name;}
+if(c.last){lastPurchase=c.last+' €';}
+});
+document.getElementById('totalCA').innerText=total+' €';
+document.getElementById('clientCount').innerText=clients.length;
+document.getElementById('bestClient').innerText=bestClient || '-';
+document.getElementById('lastPurchase').innerText=lastPurchase;
+updateClientSelect(); save(); drawChart(); renderStock(); renderMachineCards();
+}
+
+function saveAction(){
+let select=document.getElementById('clientSelect').value;
+let newName=document.getElementById('newClientName').value;
+let type=document.getElementById('actionType').value;
+let amount=document.getElementById('amount').value;
+if(!amount) return;
+let clientIndex=select;
+if(newName){clients.push({name:newName,ca:0,last:0});clientIndex=clients.length-1;}
+if(clientIndex==='') return;
+if(type==='ca'){clients[clientIndex].ca+=Number(amount);}
+if(type==='achat'){clients[clientIndex].last=Number(amount);clients[clientIndex].ca+=Number(amount);}
+render(); document.getElementById('amount').value=''; document.getElementById('newClientName').value='';
+}
+
+function deleteClient(i){clients.splice(i,1);render();}
+
+function drawChart(){
+let canvas=document.getElementById('chart'); let ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+let barWidth=50; let gap=30; let x=40;
+clients.forEach(c=>{let h=(c.ca||0)*0.5; ctx.fillStyle="#f43f5e"; ctx.fillRect(x,canvas.height-h,barWidth,h); ctx.fillStyle="white"; ctx.fillText(c.name,x,canvas.height-5); x+=barWidth+gap;});
+}
+
+function renderStock(){
+let table=document.getElementById('stockTable'); if(!table) return; table.innerHTML='';
+stock.forEach((p,i)=>{
+let need=p.qty<p.min?(p.min-p.qty):0;
+let tr=document.createElement('tr');
+tr.innerHTML=`<td>${p.name}</td>
+<td><input class='stock-edit' type='number' value='${p.qty}' onchange='updateStock(${i}, this.value)'></td>
+<td><input class='stock-edit' type='number' value='${p.min}' onchange='updateMinStock(${i}, this.value)'></td>
+<td>${need>0?need:'-'}</td>
+<td><button onclick="deleteProduct(${i})">Supprimer</button></td>`;
+table.appendChild(tr);
+});
+}
+
+function updateStock(i,value){stock[i].qty=Number(value); save(); renderStock();}
+function updateMinStock(i,value){stock[i].min=Number(value); save(); renderStock();}
+
+function addProduct(){
+let name=document.getElementById('productName').value;
+let qty=document.getElementById('productQty').value;
+let min=document.getElementById('productMin').value;
+if(!name) return;
+stock.push({name,qty:Number(qty),min:Number(min)});
+productName.value=''; productQty.value=''; productMin.value=''; save(); renderStock();
+}
+
+function deleteProduct(i){stock.splice(i,1); save(); renderStock();}
+
+function renderMachineCards(){
+let container=document.getElementById('machineCards'); container.innerHTML='';
+machines.forEach((m,i)=>{
+let div=document.createElement('div'); div.className='machine-card';
+div.innerHTML=`<button class='machine-delete-btn' onclick='deleteMachine(${i})'>Supprimer</button><img src='${m.image||"https://via.placeholder.com/150"}'><h4>${m.name}</h4><div class='machine-history' id='history-${i}'>Dernière réparation: ${m.repair||'-'}<br>Dernière panne: ${m.fault||'-'}</div>`;
+div.onclick=function(e){
+if(e.target.classList.contains('machine-delete-btn')) return;
+let historyDiv=document.getElementById(`history-${i}`);
+historyDiv.style.display = historyDiv.style.display==='none'?'block':'none';
+}; container.appendChild(div);
+});
+}
+
+function addMachine(){
+let name=document.getElementById('machineName').value;
+let image=document.getElementById('machineImage').value;
+let repair=document.getElementById('machineRepair').value;
+let fault=document.getElementById('machineFault').value;
+if(!name) return;
+machines.push({name,image,repair,fault});
+machineName.value=''; machineImage.value=''; machineRepair.value=''; machineFault.value=''; save(); renderMachineCards();
+}
+
+function deleteMachine(i){machines.splice(i,1); save(); renderMachineCards();}
+
+function exportCSV(){
+let csv="Client,CA mensuel,Dernière vente\n"; clients.forEach(c=>{csv+=`${c.name},${c.ca||0},${c.last||0}\n`;});
+let blob=new Blob([csv],{type:"text/csv"}); let url=URL.createObjectURL(blob);
+let a=document.createElement('a'); a.href=url; a.download="clients_vanilusso.csv"; a.click();
+}
+
+render();
+</script>
+
+</body>
+</html>
